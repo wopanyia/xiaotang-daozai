@@ -2752,9 +2752,45 @@ impl App {
                             settings_card(ui,|ui|{
                                 ui.label(egui::RichText::new(crate::tr!("当前 {} 项 · 移除条目不会删除原文件", "Items: {} · Removing an item keeps the original file";self.shelf.items.len())).size(12.0).color(settings_color(ctx,Color32::from_gray(180),Color32::from_gray(75))));
                                 ui.separator();
-                                setting_row(ui,crate::tr!("记录剪贴板", "Clipboard History"),crate::tr!("在置物架的「剪贴板」里查看最近复制的文字，点一下再次复制", "View and re-copy recent text in the Shelf's Clipboard tab"),&mut self.settings.clipboard_history);
-                                settings_hint(ui,&crate::tr!("本机保存最近 {} 条；密码管理器标记为敏感的内容不会记录。", "Keep the last {} entries on this PC. Items marked as sensitive by password managers are skipped.";crate::clipboard::MAX_RECENT));
-                                if ui.button(crate::tr!("打开剪贴板", "Open Clipboard")).clicked(){self.settings_open=false;self.shelf_tab=1;self.show_page(3);}
+                                // 全局快捷键：由本体注册，岛仔开着时在任何程序里都能按。
+                                if self.shelf.items.is_empty() {
+                                    settings_hint(ui,crate::tr!("置物架里放入文件后，可以在这里给它绑定全局快捷键。", "Put a file in the shelf first, then bind a global shortcut here."));
+                                } else {
+                                    ui.label(egui::RichText::new(crate::tr!("全局快捷键", "Global shortcuts")).size(12.5).color(settings_color(ctx,Color32::from_gray(150),Color32::from_gray(60))));
+                                    for path in self.shelf.items.clone() {
+                                        let current=self.shelf.key_of(&path).unwrap_or_default().to_string();
+                                        let name=path.file_name().map(|name|name.to_string_lossy().to_string()).unwrap_or_else(||path.display().to_string());
+                                        ui.horizontal(|ui|{
+                                            ui.add_sized([176.0,22.0],egui::Label::new(egui::RichText::new(name).size(12.5)).truncate());
+                                            // 按键框：点一下进入捕获，直接按下想用的组合键，不用手打文本。
+                                            let id=egui::Id::new(("shelf-key-capture",path.display().to_string()));
+                                            let capturing=ui.memory(|memory|memory.data.get_temp::<bool>(id).unwrap_or(false));
+                                            let label=if capturing{crate::tr!("按下组合键…", "Press keys…").to_string()}else if current.is_empty(){crate::tr!("点击设置", "Click to set").to_string()}else{current.clone()};
+                                            if ui.add_sized([132.0,22.0],egui::Button::new(egui::RichText::new(label).size(12.5)).selected(capturing)).clicked(){
+                                                ui.memory_mut(|memory|memory.data.insert_temp(id,!capturing));
+                                            }
+                                            if capturing {
+                                                let pressed=ui.input(|input|input.events.iter().find_map(|event|match event{
+                                                    egui::Event::Key{key,pressed:true,modifiers,..}=>Some((*key,*modifiers)),
+                                                    _=>None,
+                                                }));
+                                                if let Some((key,modifiers))=pressed {
+                                                    if key==egui::Key::Escape {
+                                                        ui.memory_mut(|memory|memory.data.remove_temp::<bool>(id));
+                                                    } else if let Some(hotkey)=crate::shelf_hotkeys::Hotkey::from_egui(key,modifiers) {
+                                                        match self.shelf.set_key(&path,&hotkey.label()){
+                                                            Ok(())=>self.say(crate::tr!("{} 已绑定，切到别的程序也能按", "{} bound. Works in other apps."; hotkey.label())),
+                                                            Err(error)=>self.say(error),
+                                                        }
+                                                        ui.memory_mut(|memory|memory.data.remove_temp::<bool>(id));
+                                                    }
+                                                }
+                                            }
+                                            if !current.is_empty() && ui.small_button(crate::tr!("清除", "Clear")).clicked(){self.shelf.clear_key(&path);}
+                                        });
+                                    }
+                                    settings_hint(ui,crate::tr!("点一下按键框，然后直接按想用的组合键（Shift+F1、Ctrl+Alt+2）；单键只支持 F1–F24；Esc 取消。命中时这次按键会被岛仔吞掉，退出岛仔后不再响应。", "Click a key field, then press the combo you want (Shift+F1, Ctrl+Alt+2). Function keys work on their own; Esc cancels. Matched keys are swallowed by Daozai and stop working after it quits."));
+                                }
                             });
                         });
                     }

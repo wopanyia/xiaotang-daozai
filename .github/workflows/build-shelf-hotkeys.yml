@@ -1,0 +1,33 @@
+name: 构建置物架快捷键版
+
+on:
+  workflow_dispatch:
+  push:
+    # shelf-hotkeys 是唯一带补丁的分支；main 只做上游镜像，永不提交自己的改动。
+    branches: [shelf-hotkeys, main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Rust stable
+        run: rustup toolchain install stable --profile minimal
+
+      - name: 构建 daozai.exe
+        shell: pwsh
+        run: |
+          # 与官方 scripts/package.ps1 一致的特性组合与静态 CRT。
+          $env:RUSTFLAGS = "-C target-feature=+crt-static"
+          cargo +stable build --locked --release --features sdk-js,sdk-material --bin daozai --target x86_64-pc-windows-msvc
+
+      - name: 上传可执行文件
+        uses: actions/upload-artifact@v4
+        with:
+          name: daozai-shelf-hotkeys
+          path: target/x86_64-pc-windows-msvc/release/daozai.exe
+          if-no-files-found: error

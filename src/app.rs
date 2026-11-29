@@ -2372,6 +2372,8 @@ impl App {
     // ---------------------------------------------------------------
     pub fn frame(&mut self, ui: &mut egui::Ui, win: Rect, env: &Env) -> FrameOut {
         let ctx = ui.ctx().clone();
+        // 置物架的全局快捷键：钩子要装在界面线程，装好后只剩一次原子读。
+        crate::shelf_hotkeys::ensure();
         #[cfg(feature="sdk-js")]
         {
             self.pet.expressions.set_sheets(self.plugins.appearance_pet());

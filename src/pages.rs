@@ -847,7 +847,11 @@ impl App {
             let name = cc.fit(&name, size::SMALL, W::Semibold, 60.0);
             cc.text(x, 86.0, &name, size::SMALL, W::Semibold, theme::WHITE, H::Center);
             let meta=self.icons.get(c.ui.ctx(),p).map(|preview|preview.metadata).unwrap_or_default();
-            cc.text(x, 99.0, &meta, size::TINY, W::Regular, theme::GRAY, H::Center);
+            // 绑了快捷键的条目在尺寸前显示按键，颜色比尺寸亮一档。
+            let bound=self.shelf.key_of(p).map(str::to_string);
+            let meta=match &bound {Some(key)=>format!("{key} · {meta}"),None=>meta};
+            let meta=cc.fit(&meta, size::TINY, W::Regular, 66.0);
+            cc.text(x, 99.0, &meta, size::TINY, W::Regular, if bound.is_some() {theme::CYAN} else {theme::GRAY}, H::Center);
             if r.drag_started() && p.exists() {cmds.push(Cmd::DragFile(p.clone()));}
             let remove=row.hit(x+15.0,30.0,17.0,18.0,("shelf-remove",p));
             let remove_card=row.faded(a);
@@ -859,6 +863,29 @@ impl App {
                 if ui.button(crate::tr!("打开", "Open")).clicked(){if p.exists(){cmds.push(Cmd::Open(p.clone()));}ui.close_menu();}
                 if ui.button(crate::tr!("在文件夹中显示", "Show in folder")).clicked(){cmds.push(Cmd::Reveal(p.clone()));ui.close_menu();}
                 if ui.button(crate::tr!("复制完整路径", "Copy full path")).clicked(){cmds.push(Cmd::Copy(p.display().to_string()));ui.close_menu();}
+                // 快捷键只在本体里注册：插件沙箱没有启动程序的能力。
+                ui.menu_button(crate::tr!("快捷键", "Shortcut"),|ui|{
+                    ui.label(egui::RichText::new(match &bound {
+                        Some(key)=>crate::tr!("当前：{}", "Now: {}"; key),
+                        None=>crate::tr!("当前：未绑定", "Now: not bound").to_string(),
+                    }).size(11.0));
+                    ui.separator();
+                    ui.horizontal_wrapped(|ui|{
+                        for key in ["F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12"]{
+                            if ui.small_button(key).clicked(){
+                                match self.shelf.set_key(p,key){
+                                    Ok(())=>self.say(crate::tr!("{} 已绑定，切到别的程序也能按", "{} bound. Works in other apps."; key)),
+                                    Err(error)=>self.say(error),
+                                }
+                                ui.close_menu();
+                            }
+                        }
+                    });
+                    if bound.is_some() && ui.button(crate::tr!("清除快捷键", "Clear shortcut")).clicked(){
+                        self.shelf.clear_key(p);self.say(crate::tr!("快捷键已清除", "Shortcut cleared"));ui.close_menu();
+                    }
+                    ui.label(egui::RichText::new(crate::tr!("组合键在 设置 → 置物架 里点按键框后直接按", "Set combos in Settings → Shelf by pressing them")).size(10.5).color(theme::DIM));
+                });
                 if ui.button(crate::tr!("从置物架移除", "Remove from shelf")).clicked(){delete=true;ui.close_menu();}
                 self.shelf_menu_rect=Some(egui::Frame::menu(ui.style()).widget_rect(ui.min_rect()));
             });

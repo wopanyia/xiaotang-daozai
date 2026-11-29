@@ -6,6 +6,7 @@
 //!   %APPDATA%\Daozai\todo.txt
 //!   %APPDATA%\Daozai\water.txt      -> bottle=<ml> / goal=<ml> / start=YYYY-MM-DD
 //!   %APPDATA%\Daozai\shelf.txt      -> 置物清单（每行一个绝对路径）
+//!   %APPDATA%\Daozai\shelf-keys.json -> 置物架条目的全局快捷键（路径 -> F1 / Ctrl+Alt+1）
 //!
 //! 设置环境变量 `DAOZAI_DATA_DIR` 可把以上目录整体改到别处（用于与已安装的
 //! 原工具并存、或跑测试时不碰真实数据）。
@@ -1027,6 +1028,19 @@ impl Water {
 #[derive(Clone, Debug, Default)]
 pub struct Shelf {
     pub items: Vec<PathBuf>,
+    /// 条目的全局快捷键：绝对路径 -> 快捷键文本（`F1`、`Ctrl+Alt+1` …）。
+    pub keys: std::collections::BTreeMap<String, String>,
+}
+
+/// 快捷键以路径字符串为键，和置物清单一样按绝对路径识别条目。
+fn shelf_key_name(path: &Path) -> String {
+    path.display().to_string()
+}
+
+fn shelf_short_name(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_else(|| path.display().to_string())
 }
 
 impl Shelf {
@@ -1040,6 +1054,15 @@ impl Shelf {
                 }
             }
         }
+        if let Ok(text) = fs::read_to_string(config_dir().join("shelf-keys.json")) {
+            if let Ok(keys) = serde_json::from_str::<std::collections::BTreeMap<String, String>>(&text) {
+                s.keys = keys;
+            }
+        }
+        // 条目被移除后，绑定也不要再留着。
+        let items: Vec<String> = s.items.iter().map(|p| shelf_key_name(p)).collect();
+        s.keys.retain(|path, _| items.contains(path));
+        crate::shelf_hotkeys::sync(&s.keys);
         s
     }
 
@@ -1054,6 +1077,46 @@ impl Shelf {
             let _ = fs::create_dir_all(parent);
         }
         let _ = atomic_write(&path, body.as_bytes());
+        let keys = config_dir().join("shelf-keys.json");
+        if self.keys.is_empty() {
+            let _ = fs::remove_file(&keys);
+        } else if let Ok(text) = serde_json::to_string_pretty(&self.keys) {
+            let _ = atomic_write(&keys, text.as_bytes());
+        }
+        crate::shelf_hotkeys::sync(&self.keys);
+    }
+
+    pub fn key_of(&self, path: &Path) -> Option<&str> {
+        self.keys.get(&shelf_key_name(path)).map(String::as_str)
+    }
+
+    /// 绑定快捷键；传空字符串表示解绑。返回给用户看的错误说明。
+    pub fn set_key(&mut self, path: &Path, text: &str) -> Result<(), String> {
+        let text = text.trim();
+        if text.is_empty() {
+            self.clear_key(path);
+            return Ok(());
+        }
+        let hotkey = crate::shelf_hotkeys::Hotkey::parse(text)
+            .ok_or_else(|| "格式不对：可以写 F1–F24，或 Ctrl+Alt+1 这类组合键".to_string())?;
+        let label = hotkey.label();
+        let name = shelf_key_name(path);
+        if let Some((other, _)) = self
+            .keys
+            .iter()
+            .find(|(key, spec)| key.as_str() != name && spec.trim() == label.as_str())
+        {
+            return Err(format!("{label} 已绑定给 {}", shelf_short_name(Path::new(other))));
+        }
+        self.keys.insert(name, label);
+        self.save();
+        Ok(())
+    }
+
+    pub fn clear_key(&mut self, path: &Path) {
+        if self.keys.remove(&shelf_key_name(path)).is_some() {
+            self.save();
+        }
     }
 
     /// 原工具的做法：记录文件所在位置，不复制文件本体（官网说明
@@ -1069,11 +1132,13 @@ impl Shelf {
 
     pub fn remove(&mut self, p: &Path) {
         self.items.retain(|item| item != p);
+        self.keys.remove(&shelf_key_name(p));
         self.save();
     }
 
     pub fn clear(&mut self) {
         self.items.clear();
+        self.keys.clear();
         self.save();
     }
 }
