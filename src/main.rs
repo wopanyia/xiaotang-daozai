@@ -949,6 +949,9 @@ impl eframe::App for Shell {
                 }
                 out = Some(draw());
             });
+        // 桌面 Dock：独立置顶窗口，自己的位置、动画和交互都在 dock.rs 里。
+        #[cfg(windows)]
+        self.app.dock_frame(ctx, self.hidden);
         let Some(out) = out else { return };
         #[cfg(windows)]
         if !self.app.settings.dock.is_side() && self.next_horizontal_width(ctx.pixels_per_point()) != self.horizontal_width {

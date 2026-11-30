@@ -2793,6 +2793,36 @@ impl App {
                                 }
                             });
                         });
+                        ui.add_space(12.0);
+                        settings_card(ui,|ui|{
+                            let mut enabled=self.dock.prefs().enabled;
+                            let mut magnify=self.dock.prefs().magnify;
+                            let mut autohide=self.dock.prefs().autohide;
+                            let mut icon=self.dock.prefs().icon;
+                            let before=(enabled,magnify,autohide,icon);
+                            setting_row(ui,crate::tr!("桌面 Dock","Desktop dock"),crate::tr!("屏幕底边常驻一条启动栏：鼠标贴上才升起，图标靠近光标放大，点一下打开程序","A launcher bar along the bottom edge. It rises when you touch it and enlarges the icon under the cursor."),&mut enabled);
+                            ui.add_enabled_ui(enabled,|ui|{
+                                ui.separator();
+                                ui.horizontal(|ui|{
+                                    ui.label(egui::RichText::new(crate::tr!("图标大小","Icon size")).size(12.5));
+                                    ui.add(egui::Slider::new(&mut icon,32.0..=64.0).show_value(false));
+                                    ui.label(egui::RichText::new(format!("{:.0}",icon)).size(12.0).color(settings_color(ctx,Color32::from_gray(150),Color32::from_gray(60))));
+                                });
+                                setting_row(ui,crate::tr!("靠近放大","Magnify"),crate::tr!("光标经过时图标抬起并放大，离开后落回","Icons lift and grow under the cursor."),&mut magnify);
+                                setting_row(ui,crate::tr!("自动收起","Auto hide"),crate::tr!("鼠标离开 0.35 秒后滑到屏幕外，只留一条边，贴边再升起","Slides off screen 0.35 s after the pointer leaves; touch the edge to bring it back."),&mut autohide);
+                                ui.horizontal(|ui|{
+                                    if ui.button(crate::tr!("从置物架导入","Import from shelf")).clicked(){self.dock.import_from_shelf();}
+                                    if ui.button(crate::tr!("清空 Dock","Clear dock")).clicked(){self.dock.clear_items();}
+                                    ui.label(egui::RichText::new(crate::tr!("当前 {} 项","{} items";self.dock.prefs().items.len())).size(11.5).color(settings_color(ctx,Color32::from_gray(150),Color32::from_gray(75))));
+                                });
+                                settings_hint(ui,crate::tr!("清单单独存在 dock.json，和置物架互不影响：拖文件到 Dock 上添加，右键移除，拖到回收站也能移除，拖动图标可排序。","The list lives in dock.json, independent from the shelf. Drop files on the dock to add, right-click to remove, drag onto the trash to remove, drag icons to reorder."));
+                            });
+                            if (enabled,magnify,autohide,icon)!=before{
+                                let prefs=self.dock.prefs_mut();
+                                prefs.enabled=enabled;prefs.magnify=magnify;prefs.autohide=autohide;prefs.icon=icon;
+                                self.dock.save();
+                            }
+                        });
                     }
                     6=>{
                         let sub=|ui:&mut egui::Ui,title:&str,description:&str,value:&mut bool|{

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     # shelf-hotkeys 是唯一带补丁的分支；main 只做上游镜像，永不提交自己的改动。
-    branches: [shelf-hotkeys, main, master]
+    branches: [shelf-hotkeys, desktop-dock, main, master]
 
 permissions:
   contents: read

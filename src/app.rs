@@ -851,6 +851,8 @@ pub struct App {
     pub(crate) todos: model::TodoList,
     pub(crate) water: model::Water,
     pub(crate) shelf: model::Shelf,
+    /// 桌面 Dock：屏幕底边那条常驻启动栏，独立窗口，见 `dock.rs`。
+    pub(crate) dock: crate::dock::DockBar,
 
     // 形变
     pub(crate) w: Spring,
@@ -1131,6 +1133,7 @@ impl App {
             todos: model::TodoList::load(),
             water: model::Water::default(),
             shelf: model::Shelf::load(),
+            dock: crate::dock::DockBar::load(),
             w: Spring::new(bw, CLOSE.0, CLOSE.1),
             h: Spring::new(bh, CLOSE.0, CLOSE.1),
             page_height: Spring::new(PH, OPEN_H.0, OPEN_H.1),
@@ -5001,5 +5004,15 @@ impl App {
             self.cancel_edit();
             if added {self.open_task_reminder(0);}
         }
+    }
+}
+
+impl App {
+    /// 桌面 Dock 的每帧推进：窗口、动画、交互都在 `dock.rs` 里，这里只传环境和全屏状态。
+    #[cfg(windows)]
+    pub fn dock_frame(&mut self, ctx: &egui::Context, suppressed: bool) {
+        let displays = std::mem::take(&mut self.displays);
+        self.dock.frame(ctx, &displays, &self.settings.display_id, suppressed);
+        self.displays = displays;
     }
 }
